@@ -17,6 +17,7 @@ import csv
 import json
 import cgi
 import sys
+import hashlib
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from datetime import datetime
 
@@ -42,10 +43,14 @@ def load_data():
     if os.path.exists(DATA_FILE):
         try:
             with open(DATA_FILE, 'r') as f:
-                return json.load(f)
+                data = json.load(f)
+                # Ensure transaction_hashes exists (for backward compatibility)
+                if "transaction_hashes" not in data:
+                    data["transaction_hashes"] = {}
+                return data
         except:
             pass
-    return {"months": {}, "grand_total": 0.0}
+    return {"months": {}, "transaction_hashes": {}, "grand_total": 0.0}
 
 
 def save_data(data):
@@ -63,6 +68,33 @@ def parse_amount(amount_str):
         return float(cleaned)
     except ValueError:
         return 0.0
+
+
+def extract_transaction_id(description):
+    """Extract unique transaction ID from description."""
+    match = re.search(r'NEFT_(?:IN|OUT):([A-Z0-9]+)', description)
+    if match:
+        return match.group(1)
+    return description[:50].strip()
+
+
+def create_transaction_hash(date, amount, description):
+    """Create a unique hash for a transaction."""
+    tx_id = extract_transaction_id(description)
+    fingerprint = f"{date}|{amount:.2f}|{tx_id}"
+    return hashlib.md5(fingerprint.encode()).hexdigest()
+
+
+def parse_transaction_date(date_str):
+    """Parse transaction date and return (month, year)."""
+    try:
+        match = re.match(r'(\d{2})-(\d{2})-(\d{4})', date_str)
+        if match:
+            day, month, year = match.groups()
+            return int(month), int(year)
+    except:
+        pass
+    return None, None
 
 
 def extract_month_year(rows):
@@ -96,9 +128,7 @@ def extract_statement_period(rows):
 def extract_hartron_payments(csv_path):
     """Extract HARYANA STATE ELEC payments from CSV."""
     payments = []
-    total = 0.0
     statement_period = "Unknown Period"
-    month, year = None, None
 
     try:
         with open(csv_path, 'r', encoding='utf-8', errors='ignore') as f:
@@ -106,7 +136,6 @@ def extract_hartron_payments(csv_path):
             rows = list(reader)
 
             statement_period = extract_statement_period(rows)
-            month, year = extract_month_year(rows)
 
             # Find header row
             header_row_idx = None
@@ -117,7 +146,7 @@ def extract_hartron_payments(csv_path):
                     break
 
             if header_row_idx is None:
-                return payments, total, statement_period, month, year
+                return payments, statement_period
 
             # Process data rows
             for row in rows[header_row_idx + 1:]:
@@ -132,13 +161,22 @@ def extract_hartron_payments(csv_path):
 
                     amount = parse_amount(cr_amount_str)
                     if amount > 0:
-                        payments.append((txn_date, amount, description.strip()))
-                        total += amount
+                        tx_hash = create_transaction_hash(txn_date, amount, description.strip())
+                        month, year = parse_transaction_date(txn_date)
+
+                        payments.append({
+                            'date': txn_date,
+                            'amount': amount,
+                            'desc': description.strip(),
+                            'hash': tx_hash,
+                            'month': month,
+                            'year': year
+                        })
 
     except Exception as e:
         print(f"Error processing {csv_path}: {e}")
 
-    return payments, total, statement_period, month, year
+    return payments, statement_period
 
 
 def regenerate_markdown(data):
@@ -256,52 +294,100 @@ class HartronHandler(SimpleHTTPRequestHandler):
             self.send_json_response({"error": str(e)}, 500)
 
     def process_csv(self, filepath, filename):
-        """Process uploaded CSV and update data."""
-        payments, total, statement_period, month, year = extract_hartron_payments(filepath)
+        """Process uploaded CSV with transaction-level deduplication."""
+        payments, statement_period = extract_hartron_payments(filepath)
 
-        if month is None or year is None:
+        if not payments:
             return {
                 "success": False,
-                "error": "Could not determine month/year from statement",
+                "error": "No Hartron payments found in statement",
                 "filename": filename
             }
 
         data = load_data()
-        month_key = f"{month:02d}-{year}"
-        month_name = MONTH_NAMES.get(month, str(month))
+        seen_hashes = set(data["transaction_hashes"].keys())
 
-        # Check for duplicates
-        if month_key in data["months"]:
+        # Track statistics
+        new_transactions = []
+        duplicates_skipped = 0
+
+        # Check each transaction for duplicates
+        for payment in payments:
+            if payment['month'] is None or payment['year'] is None:
+                continue
+
+            tx_hash = payment['hash']
+
+            # Check for exact duplicate
+            if tx_hash in seen_hashes:
+                duplicates_skipped += 1
+                continue
+
+            # This is a new transaction
+            new_transactions.append(payment)
+            seen_hashes.add(tx_hash)
+
+        if not new_transactions:
             return {
                 "success": False,
-                "error": f"{month_name} {year} already processed",
+                "error": f"All {len(payments)} transactions already processed",
                 "duplicate": True,
-                "existing_file": data["months"][month_key]["source_file"],
                 "filename": filename
             }
 
-        # Add new month
-        data["months"][month_key] = {
-            "total": total,
-            "count": len(payments),
-            "period": statement_period,
-            "source_file": filename,
-            "processed_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "payments": [{"date": p[0], "amount": p[1], "desc": p[2]} for p in payments]
-        }
+        # Group new transactions by month
+        months_updated = {}
+        for payment in new_transactions:
+            month_key = f"{payment['month']:02d}-{payment['year']}"
 
+            if month_key not in months_updated:
+                # Get existing month data or create new
+                if month_key in data["months"]:
+                    months_updated[month_key] = data["months"][month_key]
+                else:
+                    months_updated[month_key] = {
+                        "total": 0.0,
+                        "count": 0,
+                        "period": statement_period,
+                        "source_file": filename,
+                        "processed_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                        "payments": []
+                    }
+
+            # Add transaction to month
+            months_updated[month_key]["payments"].append({
+                "date": payment['date'],
+                "amount": payment['amount'],
+                "desc": payment['desc'],
+                "hash": payment['hash']
+            })
+            months_updated[month_key]["total"] += payment['amount']
+            months_updated[month_key]["count"] += 1
+
+            # Store hash in global index
+            data["transaction_hashes"][payment['hash']] = True
+
+        # Update data structure
+        for month_key, month_data in months_updated.items():
+            data["months"][month_key] = month_data
+
+        # Update grand total
         data["grand_total"] = sum(m["total"] for m in data["months"].values())
 
         save_data(data)
         regenerate_markdown(data)
 
-        print(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Processed: {month_name} {year} - Rs. {total:,.2f}")
+        total_added = sum(m["total"] for m in months_updated.values())
+        months_list = ', '.join(sorted(months_updated.keys()))
+
+        print(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Processed {filename}: {len(new_transactions)} new, {duplicates_skipped} duplicates")
 
         return {
             "success": True,
-            "month": f"{month_name} {year}",
-            "total": total,
-            "transactions": len(payments),
+            "new_transactions": len(new_transactions),
+            "duplicates_skipped": duplicates_skipped,
+            "months_updated": months_list,
+            "total_added": total_added,
             "grand_total": data["grand_total"],
             "filename": filename,
             "data": data

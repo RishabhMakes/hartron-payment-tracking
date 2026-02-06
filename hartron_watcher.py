@@ -5,7 +5,11 @@ Monitors a folder for new CSV bank statements and extracts
 payments from Haryana State Electricity (Hartron).
 Updates a running markdown file with monthly totals.
 
-Duplicate Prevention: Tracks by Month-Year to prevent reprocessing.
+Duplicate Prevention: Transaction-level fingerprinting using MD5 hashes.
+- Handles multi-month statements automatically
+- Uses transaction date (not statement period)
+- Fingerprint: date|amount|transaction_id
+- O(1) hash lookup for fast deduplication
 """
 
 import os
@@ -14,6 +18,7 @@ import csv
 import json
 import time
 import logging
+import hashlib
 from datetime import datetime
 from pathlib import Path
 from watchdog.observers import Observer
@@ -50,10 +55,14 @@ def load_data():
     if os.path.exists(DATA_FILE):
         try:
             with open(DATA_FILE, 'r') as f:
-                return json.load(f)
+                data = json.load(f)
+                # Ensure transaction_hashes exists (for backward compatibility)
+                if "transaction_hashes" not in data:
+                    data["transaction_hashes"] = {}
+                return data
         except:
             pass
-    return {"months": {}, "grand_total": 0.0}
+    return {"months": {}, "transaction_hashes": {}, "grand_total": 0.0}
 
 
 def save_data(data):
@@ -71,6 +80,47 @@ def parse_amount(amount_str):
         return float(cleaned)
     except ValueError:
         return 0.0
+
+
+def extract_transaction_id(description):
+    """
+    Extract unique transaction ID from description.
+    Examples:
+      NEFT_IN:33HDFCH00762336801HDFC0000240//... → 33HDFCH00762336801
+      NEFT_OUT:PUNBN62026013058081504/... → PUNBN62026013058081504
+    """
+    # Match NEFT_IN: or NEFT_OUT: followed by alphanumeric ID
+    match = re.search(r'NEFT_(?:IN|OUT):([A-Z0-9]+)', description)
+    if match:
+        return match.group(1)
+
+    # Fallback: use first 50 chars of description if no NEFT ID found
+    return description[:50].strip()
+
+
+def create_transaction_hash(date, amount, description):
+    """
+    Create a unique hash for a transaction.
+    Fingerprint: date|amount|transaction_id
+    """
+    tx_id = extract_transaction_id(description)
+    fingerprint = f"{date}|{amount:.2f}|{tx_id}"
+    return hashlib.md5(fingerprint.encode()).hexdigest()
+
+
+def parse_transaction_date(date_str):
+    """
+    Parse transaction date and return (month, year).
+    Expected format: DD-MM-YYYY
+    """
+    try:
+        match = re.match(r'(\d{2})-(\d{2})-(\d{4})', date_str)
+        if match:
+            day, month, year = match.groups()
+            return int(month), int(year)
+    except:
+        pass
+    return None, None
 
 
 def extract_month_year(rows):
@@ -105,21 +155,18 @@ def extract_statement_period(rows):
 def extract_hartron_payments(csv_path):
     """
     Extract all HARYANA STATE ELEC payments from the CSV.
-    Returns: payments list, total, statement_period, month, year
+    Returns: list of payment dicts with date, amount, description, hash
     """
     payments = []
-    total = 0.0
     statement_period = "Unknown Period"
-    month, year = None, None
 
     try:
         with open(csv_path, 'r', encoding='utf-8', errors='ignore') as f:
             reader = csv.reader(f)
             rows = list(reader)
 
-            # Extract statement period and month/year
+            # Extract statement period (for logging only)
             statement_period = extract_statement_period(rows)
-            month, year = extract_month_year(rows)
 
             # Find the header row
             header_row_idx = None
@@ -131,7 +178,7 @@ def extract_hartron_payments(csv_path):
 
             if header_row_idx is None:
                 logger.warning(f"Could not find header row in {csv_path}")
-                return payments, total, statement_period, month, year
+                return payments, statement_period
 
             # Process data rows
             for row in rows[header_row_idx + 1:]:
@@ -146,14 +193,23 @@ def extract_hartron_payments(csv_path):
 
                     amount = parse_amount(cr_amount_str)
                     if amount > 0:
-                        payments.append((txn_date, amount, description.strip()))
-                        total += amount
+                        tx_hash = create_transaction_hash(txn_date, amount, description.strip())
+                        month, year = parse_transaction_date(txn_date)
+
+                        payments.append({
+                            'date': txn_date,
+                            'amount': amount,
+                            'desc': description.strip(),
+                            'hash': tx_hash,
+                            'month': month,
+                            'year': year
+                        })
                         logger.info(f"Found Hartron payment: {txn_date} - Rs. {amount:,.2f}")
 
     except Exception as e:
         logger.error(f"Error processing {csv_path}: {e}")
 
-    return payments, total, statement_period, month, year
+    return payments, statement_period
 
 
 def regenerate_markdown(data):
@@ -197,6 +253,8 @@ def regenerate_markdown(data):
                 f.write("| Date | Amount (Rs.) | Reference |\n")
                 f.write("|------|-------------:|----------|\n")
                 for payment in month_data['payments']:
+                    # Extract transaction ID for cleaner display
+                    tx_id = extract_transaction_id(payment['desc'])
                     short_desc = payment['desc'][:50] + "..." if len(payment['desc']) > 50 else payment['desc']
                     f.write(f"| {payment['date']} | {payment['amount']:,.2f} | {short_desc} |\n")
                 f.write(f"\n**Month Total: Rs. {month_data['total']:,.2f}**\n")
@@ -219,37 +277,100 @@ def regenerate_html_dashboard(data):
 
 
 def process_csv(csv_path):
-    """Process a single CSV file."""
+    """Process a single CSV file with transaction-level deduplication."""
     csv_filename = os.path.basename(csv_path)
     logger.info(f"Processing: {csv_filename}")
 
-    payments, total, statement_period, month, year = extract_hartron_payments(csv_path)
+    payments, statement_period = extract_hartron_payments(csv_path)
 
-    if month is None or year is None:
-        logger.error(f"Could not determine month/year from {csv_filename}")
+    if not payments:
+        logger.warning(f"No Hartron payments found in {csv_filename}")
         return False
 
     # Load existing data
     data = load_data()
+    seen_hashes = set(data["transaction_hashes"].keys())
 
-    # Create month key (e.g., "01-2026" for January 2026)
-    month_key = f"{month:02d}-{year}"
+    # Track statistics
+    new_transactions = []
+    duplicates_skipped = 0
+    similar_warnings = []
 
-    # Check for duplicates
-    if month_key in data["months"]:
-        logger.warning(f"{MONTH_NAMES[month]} {year} already processed! Skipping duplicate.")
-        logger.info(f"Previously processed from: {data['months'][month_key]['source_file']}")
+    # Check each transaction for duplicates
+    for payment in payments:
+        if payment['month'] is None or payment['year'] is None:
+            logger.warning(f"Could not parse date for transaction: {payment['date']}")
+            continue
+
+        tx_hash = payment['hash']
+
+        # Check for exact duplicate
+        if tx_hash in seen_hashes:
+            duplicates_skipped += 1
+            logger.debug(f"Skipping duplicate: {payment['date']} - Rs. {payment['amount']:,.2f}")
+            continue
+
+        # Check for similar transactions (same date, close amount, ~1% difference)
+        month_key = f"{payment['month']:02d}-{payment['year']}"
+        if month_key in data["months"]:
+            for existing in data["months"][month_key]["payments"]:
+                if (existing['date'] == payment['date'] and
+                    abs(existing['amount'] - payment['amount']) / max(existing['amount'], payment['amount']) < 0.01 and
+                    existing['amount'] != payment['amount']):
+                    similar_warnings.append({
+                        'existing': existing,
+                        'new': payment
+                    })
+
+        # This is a new transaction
+        new_transactions.append(payment)
+        seen_hashes.add(tx_hash)
+
+    if not new_transactions and not similar_warnings:
+        logger.info(f"All {len(payments)} transactions already processed. No new data added.")
         return False
 
-    # Store the new month's data
-    data["months"][month_key] = {
-        "total": total,
-        "count": len(payments),
-        "period": statement_period,
-        "source_file": csv_filename,
-        "processed_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "payments": [{"date": p[0], "amount": p[1], "desc": p[2]} for p in payments]
-    }
+    # Log similar transaction warnings
+    for warning in similar_warnings:
+        logger.warning(f"⚠️  Similar transactions detected (both will be added):")
+        logger.warning(f"   Existing: {warning['existing']['date']} | Rs. {warning['existing']['amount']:,.2f}")
+        logger.warning(f"   New:      {warning['new']['date']} | Rs. {warning['new']['amount']:,.2f}")
+
+    # Group new transactions by month
+    months_updated = {}
+    for payment in new_transactions:
+        month_key = f"{payment['month']:02d}-{payment['year']}"
+
+        if month_key not in months_updated:
+            # Get existing month data or create new
+            if month_key in data["months"]:
+                months_updated[month_key] = data["months"][month_key]
+            else:
+                months_updated[month_key] = {
+                    "total": 0.0,
+                    "count": 0,
+                    "period": statement_period,
+                    "source_file": csv_filename,
+                    "processed_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    "payments": []
+                }
+
+        # Add transaction to month
+        months_updated[month_key]["payments"].append({
+            "date": payment['date'],
+            "amount": payment['amount'],
+            "desc": payment['desc'],
+            "hash": payment['hash']
+        })
+        months_updated[month_key]["total"] += payment['amount']
+        months_updated[month_key]["count"] += 1
+
+        # Store hash in global index
+        data["transaction_hashes"][payment['hash']] = True
+
+    # Update data structure
+    for month_key, month_data in months_updated.items():
+        data["months"][month_key] = month_data
 
     # Update grand total
     data["grand_total"] = sum(m["total"] for m in data["months"].values())
@@ -263,7 +384,11 @@ def process_csv(csv_path):
     # Regenerate HTML dashboard
     regenerate_html_dashboard(data)
 
-    logger.info(f"Added {MONTH_NAMES[month]} {year}: Rs. {total:,.2f} ({len(payments)} transactions)")
+    # Log summary
+    logger.info(f"Processed {csv_filename}:")
+    logger.info(f"  New transactions: {len(new_transactions)}")
+    logger.info(f"  Duplicates skipped: {duplicates_skipped}")
+    logger.info(f"  Months updated: {', '.join(sorted(months_updated.keys()))}")
     logger.info(f"Grand Total: Rs. {data['grand_total']:,.2f}")
 
     return True
