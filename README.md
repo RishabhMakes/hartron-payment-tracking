@@ -5,7 +5,8 @@ A system to automatically track and analyze payments received from **Haryana Sta
 ## Features
 
 - **Automatic CSV Processing** - Drop bank statement CSVs and payments are extracted automatically
-- **Duplicate Prevention** - Tracks by month/year to prevent reprocessing the same period
+- **Smart Duplicate Prevention** - Transaction-level fingerprinting with O(1) hash lookups
+- **Multi-Month Support** - Process statements covering multiple months without errors
 - **Web Dashboard** - Interactive HTML dashboard with filtering by month/year
 - **File Upload** - Drag-and-drop CSV upload via the web interface
 - **Multiple Output Formats** - JSON data store, Markdown report, and HTML dashboard
@@ -40,7 +41,7 @@ HARTRON_analysis/
 | `hartron_dashboard.html` | Main web dashboard with drag-and-drop upload. Requires `server.py` to be running. |
 | `hartron_dashboard_standalone.html` | Self-contained dashboard with embedded data. Can be opened directly in browser. |
 | `generate_dashboard.py` | Regenerates the standalone HTML dashboard from `hartron_data.json`. |
-| `hartron_data.json` | JSON database storing all processed months and payment details. |
+| `hartron_data.json` | JSON database storing all processed transactions with MD5 hash index for fast duplicate detection. |
 | `Hartron payments.md` | Human-readable Markdown report with monthly summaries. |
 | `raw_statements/` | All uploaded CSV files are saved here for backup/audit. |
 
@@ -176,24 +177,122 @@ curl -X POST -F "file=@statement.csv" http://localhost:8080/api/upload
 
 The system expects Punjab National Bank statement CSVs with:
 
-- Statement period in header rows (format: `DD-MM-YYYY`)
-- Transaction rows with columns including Description and Credit Amount
+- Transaction rows with Date, Description, and Credit Amount columns
 - Payments from "HARYANA STATE ELEC" in the description
+- NEFT transaction references (for unique identification)
 
-The parser automatically detects:
-- Statement month/year from the period
-- NEFT_IN transactions containing "HARYANA STATE ELEC"
-- Credit amounts in Indian number format (e.g., `5,544.00`)
+The parser automatically:
+- Uses individual transaction dates (not statement period) for grouping
+- Extracts NEFT transaction IDs from descriptions
+- Parses credit amounts in Indian number format (e.g., `5,544.00`)
+- Handles multi-month statements automatically
 
 ---
 
 ## Duplicate Handling
 
-The system tracks processed months by `MM-YYYY` key:
+The system uses **transaction-level fingerprinting** for robust duplicate detection:
 
-- If January 2026 is already processed, uploading another January 2026 statement will be rejected
-- This prevents double-counting even if the CSV filename is different
-- To reprocess a month, manually delete it from `hartron_data.json`
+### How It Works
+
+Each transaction gets a unique fingerprint: `date|amount|transaction_id`
+
+```
+Example:
+Date: 28-01-2026
+Amount: ₹4,250.00
+Transaction ID: 33HDFCH00762336801 (from NEFT reference)
+
+Fingerprint: "28-01-2026|4250.00|33HDFCH00762336801"
+Hash: a3f2b9c1d4e5... (MD5)
+```
+
+### Benefits
+
+✅ **Multi-month statements** - Process statements covering Jan-Feb-Mar without errors
+✅ **Overlapping periods** - Upload Nov 15-Dec 15 and Dec 1-31 statements safely
+✅ **Corrected statements** - Re-upload with fixes, only new transactions are added
+✅ **Fast lookups** - O(1) hash checking, even with thousands of transactions
+✅ **Smart detection** - Different amounts on same day are correctly kept as separate transactions
+
+### Examples
+
+**Scenario 1: Re-uploading the same statement**
+```
+Result: All transactions skipped (already processed)
+```
+
+**Scenario 2: Uploading corrected statement with one new transaction**
+```
+Original: 3 transactions, ₹50,000 total
+Corrected: 4 transactions, ₹51,000 total
+
+Result:
+- 3 existing transactions skipped
+- 1 new transaction added
+- Total updated to ₹51,000
+```
+
+**Scenario 3: Overlapping multi-month statements**
+```
+Statement A: Nov 15 - Dec 15 (15 transactions)
+Statement B: Dec 1 - Dec 31 (20 transactions)
+
+Result:
+- Nov 15-30 transactions → added
+- Dec 1-15 transactions → skipped (duplicates from Statement A)
+- Dec 16-31 transactions → added
+- No duplicates, complete data for both months
+```
+
+### Similar Transaction Warnings
+
+When transactions differ by <1% on the same date:
+```
+⚠️  Similar transactions detected (both will be added):
+   Existing: 15-01-2026 | Rs. 5,544.00
+   New:      15-01-2026 | Rs. 5,545.00
+```
+
+Both are added, but you're warned to check if one might be a correction.
+
+---
+
+## Data Structure
+
+The `hartron_data.json` file uses this structure:
+
+```json
+{
+  "months": {
+    "01-2026": {
+      "total": 38413.00,
+      "count": 3,
+      "period": "01-01-2026 to 31-01-2026",
+      "source_file": "statement_jan2026.csv",
+      "processed_at": "2026-01-15 10:30:00",
+      "payments": [
+        {
+          "date": "28-01-2026",
+          "amount": 4250.00,
+          "desc": "NEFT_IN:33HDFCH00762336801.../HARYANA STATE ELEC",
+          "hash": "a3f2b9c1d4e5"
+        }
+      ]
+    }
+  },
+  "transaction_hashes": {
+    "a3f2b9c1d4e5": true,
+    "f6e7d8c9b0a1": true
+  },
+  "grand_total": 38413.00
+}
+```
+
+**Key components:**
+- `months` - Grouped transactions by MM-YYYY
+- `transaction_hashes` - Fast lookup index for duplicate detection
+- `grand_total` - Sum of all payments across all months
 
 ---
 
@@ -211,10 +310,12 @@ tail -f hartron_watcher.log
 
 | Issue | Solution |
 |-------|----------|
-| "Could not determine month/year" | CSV doesn't have valid statement period in header |
-| "Already processed" | That month exists in `hartron_data.json` |
+| "Could not parse date for transaction" | Transaction date is not in DD-MM-YYYY format |
+| "All transactions already processed" | Every transaction in the CSV has already been uploaded |
+| "No Hartron payments found" | CSV doesn't contain any transactions with "HARYANA STATE ELEC" in description |
 | Dashboard shows error | Make sure `server.py` is running |
 | Upload fails | Check file is `.csv` and under size limit |
+| Similar transaction warning | Two transactions on same date differ by <1%, review manually to check if one is a correction |
 
 ---
 
