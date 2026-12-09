@@ -148,16 +148,20 @@ def extract_hartron_payments(csv_path):
             if header_row_idx is None:
                 return payments, statement_period
 
+            # Locate columns from the header (layout differs between statement exports)
+            header = [str(c).strip().lower() for c in rows[header_row_idx]]
+            cr_idx = next((i for i, c in enumerate(header) if c.startswith('cr amount')), 10)
+
             # Process data rows
             for row in rows[header_row_idx + 1:]:
-                if len(row) < 11:
+                if len(row) <= cr_idx:
                     continue
 
                 description = str(row[5]) if len(row) > 5 else ''
 
                 if 'HARYANA STATE ELEC' in description.upper():
                     txn_date = str(row[3]) if len(row) > 3 else ''
-                    cr_amount_str = str(row[10]) if len(row) > 10 else ''
+                    cr_amount_str = str(row[cr_idx])
 
                     amount = parse_amount(cr_amount_str)
                     if amount > 0:
