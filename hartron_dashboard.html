@@ -14,93 +14,111 @@
             padding: 20px;
         }
         .container { max-width: 1000px; margin: 0 auto; }
-        header { text-align: center; margin-bottom: 30px; }
-        h1 { font-size: 2rem; color: #0055a5; margin-bottom: 8px; }
+        header { text-align: center; margin-bottom: 24px; }
+        h1 { font-size: 2rem; color: #0055a5; margin-bottom: 6px; }
         .subtitle { color: #555; font-size: 0.95rem; }
 
-        /* Upload Area */
+        /* Upload */
         .upload-area {
-            border: 2px dashed #bbb;
-            border-radius: 12px;
-            padding: 40px 20px;
-            text-align: center;
-            margin-bottom: 24px;
-            transition: all 0.3s ease;
-            cursor: pointer;
-            background: #fff;
+            border: 2px dashed #bbb; border-radius: 12px; padding: 32px 20px;
+            text-align: center; margin-bottom: 24px; transition: all 0.3s ease;
+            cursor: pointer; background: #fff;
         }
-        .upload-area:hover, .upload-area.dragover {
-            border-color: #0066cc;
-            background: #f0f7ff;
-        }
+        .upload-area:hover, .upload-area.dragover { border-color: #0066cc; background: #f0f7ff; }
         .upload-area.dragover { transform: scale(1.01); }
-        .upload-icon { font-size: 3rem; margin-bottom: 12px; }
-        .upload-text { color: #333; margin-bottom: 8px; }
+        .upload-icon { font-size: 2.5rem; margin-bottom: 10px; }
+        .upload-text { color: #333; margin-bottom: 6px; }
         .upload-hint { color: #666; font-size: 0.85rem; }
         .upload-input { display: none; }
         .upload-area.uploading { pointer-events: none; opacity: 0.7; }
-        .upload-status {
-            margin-top: 16px;
-            padding: 12px;
-            border-radius: 8px;
-            display: none;
-        }
+        .upload-status { margin-top: 14px; padding: 10px; border-radius: 8px; display: none; }
         .upload-status.success { display: block; background: #e8f5e9; border: 1px solid #0a7c42; color: #0a7c42; }
-        .upload-status.error { display: block; background: #ffebee; border: 1px solid #c41c1c; color: #c41c1c; }
-        .upload-status.info { display: block; background: #e3f2fd; border: 1px solid #0055a5; color: #0055a5; }
+        .upload-status.error   { display: block; background: #ffebee; border: 1px solid #c41c1c; color: #c41c1c; }
+        .upload-status.info    { display: block; background: #e3f2fd; border: 1px solid #0055a5; color: #0055a5; }
 
-        /* Cards & Tables */
+        /* Summary cards */
+        .grand-total-row { display: flex; gap: 16px; margin-bottom: 24px; }
         .grand-total-card {
-            background: linear-gradient(135deg, #0055a5 0%, #003d7a 100%);
-            border-radius: 12px;
-            padding: 24px;
-            text-align: center;
-            margin-bottom: 24px;
+            flex: 1; border-radius: 12px; padding: 22px; text-align: center;
             box-shadow: 0 2px 8px rgba(0,0,0,0.1);
         }
-        .grand-total-label { font-size: 0.9rem; color: rgba(255,255,255,0.85); text-transform: uppercase; letter-spacing: 1px; }
-        .grand-total-amount { font-size: 2.5rem; font-weight: 700; color: #fff; margin-top: 8px; }
-        .controls { display: flex; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+        .grand-total-card.received { background: linear-gradient(135deg, #0055a5 0%, #003d7a 100%); }
+        .grand-total-card.net      { background: linear-gradient(135deg, #0a7c42 0%, #065c30 100%); }
+        .grand-total-card.agroha   { background: linear-gradient(135deg, #b83232 0%, #8b1a1a 100%); }
+        .grand-total-card.bhattu   { background: linear-gradient(135deg, #7b3fa0 0%, #5a2d78 100%); }
+        .grand-total-label { font-size: 0.85rem; color: rgba(255,255,255,0.85); text-transform: uppercase; letter-spacing: 1px; }
+        .grand-total-amount { font-size: 2.4rem; font-weight: 700; color: #fff; margin-top: 8px; }
+
+        /* Shared filters */
+        .controls { display: flex; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
         .control-group { flex: 1; min-width: 200px; }
         .control-group label { display: block; font-size: 0.85rem; color: #555; margin-bottom: 6px; font-weight: 500; }
         select {
-            width: 100%; padding: 12px 16px; font-size: 1rem;
+            width: 100%; padding: 10px 14px; font-size: 1rem;
             border: 1px solid #ccc; border-radius: 8px;
             background: #fff; color: #1a1a1a; cursor: pointer;
             appearance: none;
             background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%23555' viewBox='0 0 16 16'%3E%3Cpath d='M8 11L3 6h10l-5 5z'/%3E%3C/svg%3E");
-            background-repeat: no-repeat;
-            background-position: right 12px center;
+            background-repeat: no-repeat; background-position: right 12px center;
         }
         select:focus { outline: none; border-color: #0066cc; box-shadow: 0 0 0 3px rgba(0,102,204,0.15); }
+
+        /* Tabs */
+        .tabs { display: flex; margin-bottom: 24px; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+        .tab-btn {
+            flex: 1; padding: 14px 10px; border: none; cursor: pointer;
+            font-size: 0.9rem; font-weight: 600; transition: all 0.2s;
+            background: #e8edf2; color: #555;
+        }
+        .tab-btn:hover { background: #dce3ea; }
+        .tab-btn.active { color: #fff; }
+        .tab-btn.received.active { background: #0055a5; }
+        .tab-btn.agroha.active   { background: #b83232; }
+        .tab-btn.bhattu.active   { background: #7b3fa0; }
+        .tab-panel { display: none; }
+        .tab-panel.active { display: block; }
+
+        /* Tables */
         .summary-table { background: #fff; border: 1px solid #ddd; border-radius: 12px; overflow: hidden; margin-bottom: 24px; box-shadow: 0 1px 4px rgba(0,0,0,0.05); }
-        .summary-table h2 { padding: 16px 20px; background: #0055a5; font-size: 1.1rem; color: #fff; }
+        .summary-table h2 { padding: 14px 20px; font-size: 1rem; color: #fff; }
+        .summary-table h2.received { background: #0055a5; }
+        .summary-table h2.agroha   { background: #b83232; }
+        .summary-table h2.bhattu   { background: #7b3fa0; }
         table { width: 100%; border-collapse: collapse; }
-        th, td { padding: 14px 20px; text-align: left; border-bottom: 1px solid #e5e5e5; }
+        th, td { padding: 13px 20px; text-align: left; border-bottom: 1px solid #e5e5e5; }
         th { background: #f8f9fa; color: #555; font-weight: 600; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.5px; }
-        td { font-size: 0.95rem; color: #1a1a1a; }
+        td { font-size: 0.95rem; }
         tr:last-child td { border-bottom: none; }
         tr:hover td { background: #f5f7fa; }
-        .amount { font-family: 'SF Mono', Consolas, monospace; color: #0a7c42; text-align: right; font-weight: 600; }
+        .amount-in  { font-family: 'SF Mono', Consolas, monospace; color: #0a7c42; text-align: right; font-weight: 600; }
+        .amount-out { font-family: 'SF Mono', Consolas, monospace; color: #c41c1c; text-align: right; font-weight: 600; }
         .count { text-align: center; color: #555; }
+
         .detail-card { background: #fff; border: 1px solid #ddd; border-radius: 12px; overflow: hidden; margin-bottom: 24px; box-shadow: 0 1px 4px rgba(0,0,0,0.05); }
-        .detail-card h2 { padding: 16px 20px; background: #0055a5; font-size: 1.1rem; color: #fff; }
-        .detail-meta { padding: 16px 20px; background: #f8f9fa; display: flex; gap: 24px; flex-wrap: wrap; font-size: 0.9rem; border-bottom: 1px solid #e5e5e5; }
+        .detail-card h2 { padding: 14px 20px; font-size: 1rem; color: #fff; }
+        .detail-card h2.received { background: #0055a5; }
+        .detail-card h2.agroha   { background: #b83232; }
+        .detail-card h2.bhattu   { background: #7b3fa0; }
+        .detail-meta { padding: 14px 20px; background: #f8f9fa; display: flex; gap: 20px; flex-wrap: wrap; font-size: 0.88rem; border-bottom: 1px solid #e5e5e5; }
         .detail-meta span { color: #666; }
         .detail-meta strong { color: #1a1a1a; }
-        .month-total { padding: 16px 20px; background: #f0f7ff; text-align: right; font-size: 1.1rem; }
+        .month-total     { padding: 14px 20px; background: #f0f7ff; text-align: right; font-size: 1.05rem; }
+        .month-total.out { background: #fff0f0; }
         .month-total span { color: #555; }
-        .month-total strong { color: #0a7c42; font-family: 'SF Mono', Consolas, monospace; }
+        .month-total strong.in  { color: #0a7c42; font-family: 'SF Mono', Consolas, monospace; }
+        .month-total strong.out { color: #c41c1c; font-family: 'SF Mono', Consolas, monospace; }
         .ref-cell { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #666; font-size: 0.85rem; }
-        .no-data { padding: 40px; text-align: center; color: #666; }
-        .loading { padding: 60px; text-align: center; color: #666; }
+        .no-data  { padding: 40px; text-align: center; color: #666; }
+        .loading  { padding: 60px; text-align: center; color: #666; }
         .error-box { background: #ffebee; border: 1px solid #c41c1c; color: #c41c1c; padding: 20px; border-radius: 8px; margin: 20px 0; }
 
         @media (max-width: 600px) {
+            .grand-total-row { flex-direction: column; }
+            .tabs { flex-direction: column; }
             .controls { flex-direction: column; }
-            .detail-meta { flex-direction: column; gap: 8px; }
+            .detail-meta { flex-direction: column; gap: 6px; }
             th, td { padding: 10px 12px; }
-            .upload-area { padding: 30px 15px; }
+            .upload-area { padding: 24px 12px; }
         }
     </style>
 </head>
@@ -108,53 +126,281 @@
     <div class="container">
         <header>
             <h1>Hartron Payments Dashboard</h1>
-            <p class="subtitle">Haryana State Electricity Payment Tracker</p>
+            <p class="subtitle">IECS — Haryana State Electronics Payment Tracker</p>
         </header>
 
-        <!-- Upload Area -->
+        <!-- Upload -->
         <div class="upload-area" id="uploadArea">
             <div class="upload-icon">📄</div>
             <div class="upload-text">Drop CSV statement here or click to upload</div>
-            <div class="upload-hint">Accepts bank statement CSV files</div>
+            <div class="upload-hint">Accepts PNB bank statement CSV files</div>
             <input type="file" class="upload-input" id="fileInput" accept=".csv">
             <div class="upload-status" id="uploadStatus"></div>
         </div>
 
-        <div id="app">
+        <!-- Summary cards — always visible -->
+        <div id="topCards">
             <div class="loading">Loading data...</div>
         </div>
+
+        <!-- Shared filters — always visible -->
+        <div class="controls" id="sharedFilters" style="display:none">
+            <div class="control-group">
+                <label>Filter by Year</label>
+                <select id="yearSelect">
+                    <option value="all">All Years</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>Filter by Month</label>
+                <select id="monthSelect">
+                    <option value="all">All Months</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Tab buttons -->
+        <div class="tabs" id="tabBar" style="display:none">
+            <button class="tab-btn received active" onclick="switchTab('received')">Received from Hartron</button>
+            <button class="tab-btn agroha"          onclick="switchTab('agroha')">Paid to Agroha</button>
+            <button class="tab-btn bhattu"          onclick="switchTab('bhattu')">Paid to Bhattu</button>
+        </div>
+
+        <!-- Tab content -->
+        <div id="tab-received" class="tab-panel active"></div>
+        <div id="tab-agroha"   class="tab-panel"></div>
+        <div id="tab-bhattu"   class="tab-panel"></div>
     </div>
 
     <script>
-        const API_BASE = '';
         const MONTH_NAMES = {
             '01': 'January', '02': 'February', '03': 'March', '04': 'April',
-            '05': 'May', '06': 'June', '07': 'July', '08': 'August',
-            '09': 'September', '10': 'October', '11': 'November', '12': 'December'
+            '05': 'May',      '06': 'June',     '07': 'July',  '08': 'August',
+            '09': 'September','10': 'October',  '11': 'November','12': 'December'
         };
 
         let currentData = null;
+        let activeTab = 'received';
 
-        function formatAmount(amount) {
-            return new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
+        function formatAmount(n) {
+            return new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
         }
 
-        function parseMonthKey(key) {
-            const [month, year] = key.split('-');
-            return { month, year, monthName: MONTH_NAMES[month] };
+        function sortedKeys(months) {
+            return Object.keys(months).sort((a, b) => {
+                const [mA, yA] = a.split('-').map(Number);
+                const [mB, yB] = b.split('-').map(Number);
+                return yA !== yB ? yA - yB : mA - mB;
+            });
         }
 
-        // Upload functionality
-        const uploadArea = document.getElementById('uploadArea');
-        const fileInput = document.getElementById('fileInput');
+        // --- Tab switching ---
+        function switchTab(tab) {
+            activeTab = tab;
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+            document.querySelector(`.tab-btn.${tab}`).classList.add('active');
+            document.getElementById(`tab-${tab}`).classList.add('active');
+            applyFilters();
+        }
+
+        // --- Shared filter logic ---
+        function buildFilters(data) {
+            const allMonths = new Set();
+            const allYears  = new Set();
+
+            const incoming = data.months || {};
+            const agroha   = ((data.outgoing || {}).agroha || {}).months || {};
+            const bhattu   = ((data.outgoing || {}).bhattu || {}).months || {};
+
+            [incoming, agroha, bhattu].forEach(months => {
+                Object.keys(months).forEach(k => {
+                    allMonths.add(k);
+                    allYears.add(k.split('-')[1]);
+                });
+            });
+
+            const sortedMonths = [...allMonths].sort((a, b) => {
+                const [mA, yA] = a.split('-').map(Number);
+                const [mB, yB] = b.split('-').map(Number);
+                return yA !== yB ? yA - yB : mA - mB;
+            });
+            const sortedYears = [...allYears].sort();
+
+            const yearSel  = document.getElementById('yearSelect');
+            const monthSel = document.getElementById('monthSelect');
+
+            const prevYear  = yearSel.value;
+            const prevMonth = monthSel.value;
+
+            yearSel.innerHTML  = '<option value="all">All Years</option>'
+                + sortedYears.map(y => `<option value="${y}">${y}</option>`).join('');
+            monthSel.innerHTML = '<option value="all">All Months</option>'
+                + sortedMonths.map(k => {
+                    const [m, y] = k.split('-');
+                    return `<option value="${k}">${MONTH_NAMES[m]} ${y}</option>`;
+                }).join('');
+
+            // Restore previous selections if still valid
+            if ([...yearSel.options].some(o => o.value === prevYear))  yearSel.value  = prevYear;
+            if ([...monthSel.options].some(o => o.value === prevMonth)) monthSel.value = prevMonth;
+
+            document.getElementById('sharedFilters').style.display = '';
+            document.getElementById('tabBar').style.display = '';
+        }
+
+        function applyFilters() {
+            const yearFilter  = document.getElementById('yearSelect').value;
+            const monthFilter = document.getElementById('monthSelect').value;
+
+            ['received', 'agroha', 'bhattu'].forEach(tab => {
+                const panel   = document.getElementById(`tab-${tab}`);
+                const tbody   = panel.querySelector('tbody');
+                const details = panel.querySelectorAll('.detail-card');
+
+                if (tbody) {
+                    tbody.querySelectorAll('tr').forEach(row => {
+                        const show = (yearFilter  === 'all' || row.dataset.year  === yearFilter)
+                                  && (monthFilter === 'all' || row.dataset.month === monthFilter);
+                        row.style.display = show ? '' : 'none';
+                    });
+                }
+                details.forEach(card => {
+                    const show = (yearFilter  === 'all' || card.dataset.year  === yearFilter)
+                              && (monthFilter === 'all' || card.dataset.month === monthFilter);
+                    card.style.display = show ? '' : 'none';
+                });
+            });
+        }
+
+        // --- Top cards ---
+        function renderTopCards(data) {
+            const outgoingTotal = (((data.outgoing || {}).agroha || {}).grand_total || 0)
+                                + (((data.outgoing || {}).bhattu || {}).grand_total || 0);
+            const netIncome = data.grand_total - outgoingTotal;
+
+            document.getElementById('topCards').innerHTML = `
+                <div class="grand-total-row">
+                    <div class="grand-total-card received">
+                        <div class="grand-total-label">Total Received from Hartron</div>
+                        <div class="grand-total-amount">Rs. ${formatAmount(data.grand_total)}</div>
+                    </div>
+                    <div class="grand-total-card net">
+                        <div class="grand-total-label">Net Income from Hartron</div>
+                        <div class="grand-total-amount">Rs. ${formatAmount(netIncome)}</div>
+                    </div>
+                </div>`;
+        }
+
+        // --- Tab content renderers ---
+        function renderIncoming(data) {
+            const months = data.months || {};
+            const keys   = sortedKeys(months);
+            const panel  = document.getElementById('tab-received');
+
+            if (keys.length === 0) {
+                panel.innerHTML = '<div class="no-data">No incoming payment data yet.</div>';
+                return;
+            }
+
+            panel.innerHTML = `
+                <div class="summary-table">
+                    <h2 class="received">Monthly Summary</h2>
+                    <table>
+                        <thead><tr><th>Month</th><th>Year</th><th style="text-align:right">Amount (Rs.)</th><th style="text-align:center">Transactions</th></tr></thead>
+                        <tbody>
+                            ${keys.map(k => {
+                                const [m, y] = k.split('-');
+                                const mo = months[k];
+                                return `<tr data-month="${k}" data-year="${y}">
+                                    <td>${MONTH_NAMES[m]}</td><td>${y}</td>
+                                    <td class="amount-in">${formatAmount(mo.total)}</td>
+                                    <td class="count">${mo.count}</td></tr>`;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>
+                ${keys.map(k => {
+                    const [m, y] = k.split('-');
+                    const mo = months[k];
+                    return `<div class="detail-card" data-month="${k}" data-year="${y}">
+                        <h2 class="received">${MONTH_NAMES[m]} ${y}</h2>
+                        <div class="detail-meta">
+                            <div><span>Source: </span><strong>${mo.source_file}</strong></div>
+                            <div><span>Period: </span><strong>${mo.period}</strong></div>
+                            <div><span>Processed: </span><strong>${mo.processed_at}</strong></div>
+                        </div>
+                        <table>
+                            <thead><tr><th>Date</th><th style="text-align:right">Amount (Rs.)</th><th>Reference</th></tr></thead>
+                            <tbody>
+                                ${mo.payments.map(p => `<tr><td>${p.date}</td><td class="amount-in">${formatAmount(p.amount)}</td><td class="ref-cell" title="${p.desc}">${p.desc}</td></tr>`).join('')}
+                            </tbody>
+                        </table>
+                        <div class="month-total"><span>Month Total: </span><strong class="in">Rs. ${formatAmount(mo.total)}</strong></div>
+                    </div>`;
+                }).join('')}`;
+        }
+
+        function renderOutgoing(payee, data) {
+            const section = ((data.outgoing || {})[payee]) || { months: {}, grand_total: 0 };
+            const months  = section.months || {};
+            const keys    = sortedKeys(months);
+            const panel   = document.getElementById(`tab-${payee}`);
+            const label   = payee === 'agroha' ? 'Agroha' : 'Bhattu';
+
+            if (keys.length === 0) {
+                panel.innerHTML = `<div class="no-data">No payments to Hartron ${label} found yet.</div>`;
+                return;
+            }
+
+            panel.innerHTML = `
+                <div class="summary-table">
+                    <h2 class="${payee}">Monthly Summary</h2>
+                    <table>
+                        <thead><tr><th>Month</th><th>Year</th><th style="text-align:right">Amount (Rs.)</th><th style="text-align:center">Transactions</th></tr></thead>
+                        <tbody>
+                            ${keys.map(k => {
+                                const [m, y] = k.split('-');
+                                const mo = months[k];
+                                return `<tr data-month="${k}" data-year="${y}">
+                                    <td>${MONTH_NAMES[m]}</td><td>${y}</td>
+                                    <td class="amount-out">${formatAmount(mo.total)}</td>
+                                    <td class="count">${mo.count}</td></tr>`;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>
+                ${keys.map(k => {
+                    const [m, y] = k.split('-');
+                    const mo = months[k];
+                    return `<div class="detail-card" data-month="${k}" data-year="${y}">
+                        <h2 class="${payee}">${MONTH_NAMES[m]} ${y}</h2>
+                        <div class="detail-meta">
+                            <div><span>Source: </span><strong>${mo.source_file}</strong></div>
+                            <div><span>Period: </span><strong>${mo.period}</strong></div>
+                            <div><span>Processed: </span><strong>${mo.processed_at}</strong></div>
+                        </div>
+                        <table>
+                            <thead><tr><th>Date</th><th style="text-align:right">Amount (Rs.)</th><th>Reference</th></tr></thead>
+                            <tbody>
+                                ${mo.payments.map(p => `<tr><td>${p.date}</td><td class="amount-out">${formatAmount(p.amount)}</td><td class="ref-cell" title="${p.desc}">${p.desc}</td></tr>`).join('')}
+                            </tbody>
+                        </table>
+                        <div class="month-total out"><span>Month Total: </span><strong class="out">Rs. ${formatAmount(mo.total)}</strong></div>
+                    </div>`;
+                }).join('')}`;
+        }
+
+        // --- Upload ---
+        const uploadArea   = document.getElementById('uploadArea');
+        const fileInput    = document.getElementById('fileInput');
         const uploadStatus = document.getElementById('uploadStatus');
 
         uploadArea.addEventListener('click', () => fileInput.click());
-        uploadArea.addEventListener('dragover', (e) => { e.preventDefault(); uploadArea.classList.add('dragover'); });
+        uploadArea.addEventListener('dragover',  e => { e.preventDefault(); uploadArea.classList.add('dragover'); });
         uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
-        uploadArea.addEventListener('drop', (e) => {
-            e.preventDefault();
-            uploadArea.classList.remove('dragover');
+        uploadArea.addEventListener('drop', e => {
+            e.preventDefault(); uploadArea.classList.remove('dragover');
             if (e.dataTransfer.files.length > 0) uploadFile(e.dataTransfer.files[0]);
         });
         fileInput.addEventListener('change', () => {
@@ -163,146 +409,57 @@
 
         async function uploadFile(file) {
             if (!file.name.toLowerCase().endsWith('.csv')) {
-                showUploadStatus('Only CSV files are allowed', 'error');
-                return;
+                showStatus('Only CSV files are allowed', 'error'); return;
             }
             uploadArea.classList.add('uploading');
-            showUploadStatus('Uploading and processing...', 'info');
-
-            const formData = new FormData();
-            formData.append('file', file);
-
+            showStatus('Uploading and processing...', 'info');
+            const fd = new FormData();
+            fd.append('file', file);
             try {
-                const response = await fetch(`${API_BASE}/api/upload`, { method: 'POST', body: formData });
-                const result = await response.json();
-
+                const res    = await fetch('/api/upload', { method: 'POST', body: fd });
+                const result = await res.json();
                 if (result.success) {
-                    showUploadStatus(`✓ Added ${result.month}: Rs. ${formatAmount(result.total)} (${result.transactions} transactions)`, 'success');
-                    currentData = result.data;
-                    renderDashboard(currentData);
+                    showStatus(`Added ${result.new_transactions} new transaction(s). Grand total: Rs. ${formatAmount(result.grand_total)}`, 'success');
+                    renderAll(result.data);
                 } else {
-                    showUploadStatus(result.error || 'Upload failed', 'error');
+                    showStatus(result.error || 'Upload failed', 'error');
                 }
-            } catch (error) {
-                showUploadStatus(`Error: ${error.message}`, 'error');
+            } catch (e) {
+                showStatus(`Error: ${e.message}`, 'error');
             } finally {
                 uploadArea.classList.remove('uploading');
                 fileInput.value = '';
             }
         }
 
-        function showUploadStatus(message, type) {
-            uploadStatus.textContent = message;
+        function showStatus(msg, type) {
+            uploadStatus.textContent = msg;
             uploadStatus.className = 'upload-status ' + type;
-            if (type === 'success') setTimeout(() => { uploadStatus.className = 'upload-status'; }, 5000);
+            if (type === 'success') setTimeout(() => { uploadStatus.className = 'upload-status'; }, 6000);
         }
 
-        function renderDashboard(data) {
-            const app = document.getElementById('app');
-            if (!data || !data.months || Object.keys(data.months).length === 0) {
-                app.innerHTML = '<div class="no-data">No payment data yet. Upload a CSV statement to get started.</div>';
-                return;
-            }
-
-            const sortedKeys = Object.keys(data.months).sort((a, b) => {
-                const [mA, yA] = a.split('-').map(Number);
-                const [mB, yB] = b.split('-').map(Number);
-                return (yA * 12 + mA) - (yB * 12 + mB);
-            });
-            const years = [...new Set(sortedKeys.map(k => k.split('-')[1]))].sort();
-
-            let html = `
-                <div class="grand-total-card">
-                    <div class="grand-total-label">Grand Total</div>
-                    <div class="grand-total-amount">Rs. ${formatAmount(data.grand_total)}</div>
-                </div>
-                <div class="controls">
-                    <div class="control-group">
-                        <label for="yearSelect">Filter by Year</label>
-                        <select id="yearSelect">
-                            <option value="all">All Years</option>
-                            ${years.map(y => `<option value="${y}">${y}</option>`).join('')}
-                        </select>
-                    </div>
-                    <div class="control-group">
-                        <label for="monthSelect">Filter by Month</label>
-                        <select id="monthSelect">
-                            <option value="all">All Months</option>
-                            ${sortedKeys.map(k => {
-                                const { monthName, year } = parseMonthKey(k);
-                                return `<option value="${k}">${monthName} ${year}</option>`;
-                            }).join('')}
-                        </select>
-                    </div>
-                </div>
-                <div class="summary-table">
-                    <h2>Monthly Summary</h2>
-                    <table>
-                        <thead><tr><th>Month</th><th>Year</th><th style="text-align:right">Amount (Rs.)</th><th style="text-align:center">Transactions</th></tr></thead>
-                        <tbody id="summaryBody">
-                            ${sortedKeys.map(key => {
-                                const { monthName, year } = parseMonthKey(key);
-                                const m = data.months[key];
-                                return `<tr data-month="${key}" data-year="${year}"><td>${monthName}</td><td>${year}</td><td class="amount">${formatAmount(m.total)}</td><td class="count">${m.count}</td></tr>`;
-                            }).join('')}
-                        </tbody>
-                    </table>
-                </div>
-                <div id="detailSection">
-                    ${sortedKeys.map(key => {
-                        const { monthName, year } = parseMonthKey(key);
-                        const m = data.months[key];
-                        return `
-                            <div class="detail-card" data-month="${key}" data-year="${year}">
-                                <h2>${monthName} ${year}</h2>
-                                <div class="detail-meta">
-                                    <div><span>Source:</span> <strong>${m.source_file}</strong></div>
-                                    <div><span>Period:</span> <strong>${m.period}</strong></div>
-                                    <div><span>Processed:</span> <strong>${m.processed_at}</strong></div>
-                                </div>
-                                <table>
-                                    <thead><tr><th>Date</th><th style="text-align:right">Amount (Rs.)</th><th>Reference</th></tr></thead>
-                                    <tbody>
-                                        ${m.payments.map(p => `<tr><td>${p.date}</td><td class="amount">${formatAmount(p.amount)}</td><td class="ref-cell" title="${p.desc}">${p.desc}</td></tr>`).join('')}
-                                    </tbody>
-                                </table>
-                                <div class="month-total"><span>Month Total:</span> <strong>Rs. ${formatAmount(m.total)}</strong></div>
-                            </div>`;
-                    }).join('')}
-                </div>`;
-
-            app.innerHTML = html;
+        // --- Main render ---
+        function renderAll(data) {
+            currentData = data;
+            renderTopCards(data);
+            buildFilters(data);
+            renderIncoming(data);
+            renderOutgoing('agroha', data);
+            renderOutgoing('bhattu', data);
             document.getElementById('yearSelect').addEventListener('change', applyFilters);
             document.getElementById('monthSelect').addEventListener('change', applyFilters);
-        }
-
-        function applyFilters() {
-            const yearFilter = document.getElementById('yearSelect').value;
-            const monthFilter = document.getElementById('monthSelect').value;
-            document.querySelectorAll('#summaryBody tr').forEach(row => {
-                let show = true;
-                if (yearFilter !== 'all' && row.dataset.year !== yearFilter) show = false;
-                if (monthFilter !== 'all' && row.dataset.month !== monthFilter) show = false;
-                row.style.display = show ? '' : 'none';
-            });
-            document.querySelectorAll('#detailSection .detail-card').forEach(card => {
-                let show = true;
-                if (yearFilter !== 'all' && card.dataset.year !== yearFilter) show = false;
-                if (monthFilter !== 'all' && card.dataset.month !== monthFilter) show = false;
-                card.style.display = show ? '' : 'none';
-            });
+            applyFilters();
         }
 
         async function loadData() {
             try {
-                const response = await fetch(`${API_BASE}/api/data`);
-                if (!response.ok) throw new Error('Failed to load data');
-                currentData = await response.json();
-                renderDashboard(currentData);
-            } catch (error) {
-                document.getElementById('app').innerHTML = `
+                const res = await fetch('/api/data');
+                if (!res.ok) throw new Error('Failed to load data');
+                renderAll(await res.json());
+            } catch (e) {
+                document.getElementById('topCards').innerHTML = `
                     <div class="error-box">
-                        <strong>Error loading data:</strong> ${error.message}<br><br>
+                        <strong>Error loading data:</strong> ${e.message}<br><br>
                         Make sure the server is running: <code>python3 server.py</code>
                     </div>`;
             }

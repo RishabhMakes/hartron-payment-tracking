@@ -90,13 +90,23 @@ def load_data():
         try:
             with open(DATA_FILE, 'r') as f:
                 data = json.load(f)
-                # Ensure transaction_hashes exists (for backward compatibility)
-                if "transaction_hashes" not in data:
-                    data["transaction_hashes"] = {}
-                return data
+            if "transaction_hashes" not in data:
+                data["transaction_hashes"] = {}
+            if "outgoing" not in data:
+                data["outgoing"] = {
+                    "agroha": {"months": {}, "grand_total": 0.0, "transaction_hashes": {}},
+                    "bhattu": {"months": {}, "grand_total": 0.0, "transaction_hashes": {}}
+                }
+            return data
         except:
             pass
-    return {"months": {}, "transaction_hashes": {}, "grand_total": 0.0}
+    return {
+        "months": {}, "transaction_hashes": {}, "grand_total": 0.0,
+        "outgoing": {
+            "agroha": {"months": {}, "grand_total": 0.0, "transaction_hashes": {}},
+            "bhattu": {"months": {}, "grand_total": 0.0, "transaction_hashes": {}}
+        }
+    }
 
 
 def save_data(data):
@@ -194,16 +204,22 @@ def extract_hartron_payments(csv_path):
             if header_row_idx is None:
                 return payments, statement_period
 
+            # Determine column indices from header row
+            header = [str(cell).strip().lower() for cell in rows[header_row_idx]]
+            date_col = next((i for i, h in enumerate(header) if 'txn date' in h or 'date' in h), 3)
+            desc_col = next((i for i, h in enumerate(header) if 'description' in h), 5)
+            cr_col = next((i for i, h in enumerate(header) if 'cr amount' in h or 'cr. amount' in h), 10)
+
             # Process data rows
             for row in rows[header_row_idx + 1:]:
-                if len(row) < 11:
+                if len(row) <= cr_col:
                     continue
 
-                description = str(row[5]) if len(row) > 5 else ''
+                description = str(row[desc_col]) if len(row) > desc_col else ''
 
                 if 'HARYANA STATE ELEC' in description.upper():
-                    txn_date = str(row[3]) if len(row) > 3 else ''
-                    cr_amount_str = str(row[10]) if len(row) > 10 else ''
+                    txn_date = str(row[date_col]) if len(row) > date_col else ''
+                    cr_amount_str = str(row[cr_col]) if len(row) > cr_col else ''
 
                     amount = parse_amount(cr_amount_str)
                     if amount > 0:
@@ -223,6 +239,57 @@ def extract_hartron_payments(csv_path):
         print(f"Error processing {csv_path}: {e}")
 
     return payments, statement_period
+
+
+def extract_outgoing_payments(csv_path):
+    """Extract outgoing payments to Hartron Agroha and Bhattu from CSV."""
+    payments = []
+    try:
+        with open(csv_path, 'r', encoding='utf-8', errors='ignore') as f:
+            rows = list(csv.reader(f))
+
+        header_row_idx = None
+        for i, row in enumerate(rows):
+            row_text = ','.join(str(cell).lower() for cell in row)
+            if 'txn no' in row_text or 'description' in row_text:
+                header_row_idx = i
+                break
+
+        if header_row_idx is None:
+            return payments
+
+        header = [str(cell).strip().lower() for cell in rows[header_row_idx]]
+        date_col = next((i for i, h in enumerate(header) if 'txn date' in h or 'date' in h), 3)
+        desc_col = next((i for i, h in enumerate(header) if 'description' in h), 5)
+        dr_col = next((i for i, h in enumerate(header) if 'dr amount' in h or 'dr. amount' in h), 8)
+
+        for row in rows[header_row_idx + 1:]:
+            if len(row) <= dr_col:
+                continue
+            description = str(row[desc_col]) if len(row) > desc_col else ''
+            desc_upper = description.upper()
+
+            if 'HARTRON AGR' in desc_upper:
+                payee = 'agroha'
+            elif 'HARTRON BHA' in desc_upper:
+                payee = 'bhattu'
+            else:
+                continue
+
+            txn_date = str(row[date_col]) if len(row) > date_col else ''
+            amount = parse_amount(str(row[dr_col]))
+            if amount > 0:
+                tx_hash = create_transaction_hash(txn_date, amount, description.strip())
+                month, year = parse_transaction_date(txn_date)
+                payments.append({
+                    'date': txn_date, 'amount': amount,
+                    'desc': description.strip(), 'hash': tx_hash,
+                    'month': month, 'year': year, 'payee': payee
+                })
+
+    except Exception as e:
+        print(f"Error extracting outgoing from {csv_path}: {e}")
+    return payments
 
 
 def regenerate_markdown(data):
@@ -334,9 +401,10 @@ class HartronHandler(SimpleHTTPRequestHandler):
 
     def process_csv(self, filepath, filename):
         """Process uploaded CSV with transaction-level deduplication."""
-        payments, statement_period = extract_hartron_payments(filepath)
+        incoming, statement_period = extract_hartron_payments(filepath)
+        outgoing = extract_outgoing_payments(filepath)
 
-        if not payments:
+        if not incoming and not outgoing:
             return {
                 "success": False,
                 "error": "No Hartron payments found in statement",
@@ -344,89 +412,80 @@ class HartronHandler(SimpleHTTPRequestHandler):
             }
 
         data = load_data()
-        seen_hashes = set(data["transaction_hashes"].keys())
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        stats = {"new": 0, "dupes": 0}
 
-        # Track statistics
-        new_transactions = []
-        duplicates_skipped = 0
-
-        # Check each transaction for duplicates
-        for payment in payments:
-            if payment['month'] is None or payment['year'] is None:
+        # --- Process incoming ---
+        seen = set(data["transaction_hashes"].keys())
+        for payment in incoming:
+            if payment['month'] is None or not payment['hash']:
                 continue
-
-            tx_hash = payment['hash']
-
-            # Check for exact duplicate
-            if tx_hash in seen_hashes:
-                duplicates_skipped += 1
+            if payment['hash'] in seen:
+                stats["dupes"] += 1
                 continue
-
-            # This is a new transaction
-            new_transactions.append(payment)
-            seen_hashes.add(tx_hash)
-
-        if not new_transactions:
-            return {
-                "success": False,
-                "error": f"All {len(payments)} transactions already processed",
-                "duplicate": True,
-                "filename": filename
-            }
-
-        # Group new transactions by month
-        months_updated = {}
-        for payment in new_transactions:
+            seen.add(payment['hash'])
+            stats["new"] += 1
             month_key = f"{payment['month']:02d}-{payment['year']}"
-
-            if month_key not in months_updated:
-                # Get existing month data or create new
-                if month_key in data["months"]:
-                    months_updated[month_key] = data["months"][month_key]
-                else:
-                    months_updated[month_key] = {
-                        "total": 0.0,
-                        "count": 0,
-                        "period": statement_period,
-                        "source_file": filename,
-                        "processed_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                        "payments": []
-                    }
-
-            # Add transaction to month
-            months_updated[month_key]["payments"].append({
-                "date": payment['date'],
-                "amount": payment['amount'],
-                "desc": payment['desc'],
-                "hash": payment['hash']
+            if month_key not in data["months"]:
+                data["months"][month_key] = {
+                    "total": 0.0, "count": 0, "period": statement_period,
+                    "source_file": filename, "processed_at": now, "payments": []
+                }
+            data["months"][month_key]["payments"].append({
+                "date": payment['date'], "amount": payment['amount'],
+                "desc": payment['desc'], "hash": payment['hash']
             })
-            months_updated[month_key]["total"] += payment['amount']
-            months_updated[month_key]["count"] += 1
-
-            # Store hash in global index
+            data["months"][month_key]["total"] += payment['amount']
+            data["months"][month_key]["count"] += 1
             data["transaction_hashes"][payment['hash']] = True
 
-        # Update data structure
-        for month_key, month_data in months_updated.items():
-            data["months"][month_key] = month_data
-
-        # Update grand total
         data["grand_total"] = sum(m["total"] for m in data["months"].values())
+
+        # --- Process outgoing (Agroha + Bhattu) ---
+        for payment in outgoing:
+            if payment['month'] is None or not payment['hash']:
+                continue
+            payee = payment['payee']
+            seen_out = set(data["outgoing"][payee]["transaction_hashes"].keys())
+            if payment['hash'] in seen_out:
+                stats["dupes"] += 1
+                continue
+            stats["new"] += 1
+            month_key = f"{payment['month']:02d}-{payment['year']}"
+            if month_key not in data["outgoing"][payee]["months"]:
+                data["outgoing"][payee]["months"][month_key] = {
+                    "total": 0.0, "count": 0, "period": statement_period,
+                    "source_file": filename, "processed_at": now, "payments": []
+                }
+            data["outgoing"][payee]["months"][month_key]["payments"].append({
+                "date": payment['date'], "amount": payment['amount'],
+                "desc": payment['desc'], "hash": payment['hash']
+            })
+            data["outgoing"][payee]["months"][month_key]["total"] += payment['amount']
+            data["outgoing"][payee]["months"][month_key]["count"] += 1
+            data["outgoing"][payee]["transaction_hashes"][payment['hash']] = True
+
+        for payee in ("agroha", "bhattu"):
+            data["outgoing"][payee]["grand_total"] = sum(
+                m["total"] for m in data["outgoing"][payee]["months"].values()
+            )
+
+        if stats["new"] == 0:
+            return {
+                "success": False,
+                "error": f"All {stats['dupes']} transactions already processed",
+                "duplicate": True, "filename": filename
+            }
 
         save_data(data)
         regenerate_markdown(data)
 
-        total_added = sum(m["total"] for m in months_updated.values())
-        months_list = ', '.join(sorted(months_updated.keys()))
-
-        print(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Processed {filename}: {len(new_transactions)} new, {duplicates_skipped} duplicates")
+        print(f"[{now}] Processed {filename}: {stats['new']} new, {stats['dupes']} duplicates")
 
         return {
             "success": True,
-            "new_transactions": len(new_transactions),
-            "duplicates_skipped": duplicates_skipped,
-            "months_updated": months_list,
-            "total_added": total_added,
+            "new_transactions": stats["new"],
+            "duplicates_skipped": stats["dupes"],
             "grand_total": data["grand_total"],
             "filename": filename,
             "data": data
