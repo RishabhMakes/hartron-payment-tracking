@@ -15,11 +15,57 @@ import os
 import re
 import csv
 import json
-import cgi
 import sys
+import io
 import hashlib
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from datetime import datetime
+
+
+def parse_multipart(fp, headers):
+    """Parse multipart/form-data without the removed cgi module."""
+    content_type = headers.get('Content-Type', '')
+    content_length = int(headers.get('Content-Length', 0))
+
+    boundary = None
+    for part in content_type.split(';'):
+        part = part.strip()
+        if part.startswith('boundary='):
+            boundary = part[9:].strip('"')
+            break
+    if not boundary:
+        return {}
+
+    body = fp.read(content_length)
+    delimiter = ('--' + boundary).encode()
+
+    class _Field:
+        def __init__(self, filename, data):
+            self.filename = filename
+            self.file = io.BytesIO(data)
+
+    fields = {}
+    for chunk in body.split(delimiter)[1:]:
+        if chunk.startswith(b'--'):
+            break
+        chunk = chunk.lstrip(b'\r\n')
+        if b'\r\n\r\n' not in chunk:
+            continue
+        raw_headers, _, content = chunk.partition(b'\r\n\r\n')
+        content = content.rstrip(b'\r\n')
+
+        name = filename = None
+        for line in raw_headers.decode('utf-8', errors='ignore').splitlines():
+            if line.lower().startswith('content-disposition'):
+                for item in line.split(';'):
+                    item = item.strip()
+                    if item.startswith('name='):
+                        name = item[5:].strip('"')
+                    elif item.startswith('filename='):
+                        filename = item[9:].strip('"')
+        if name:
+            fields[name] = _Field(filename, content)
+    return fields
 
 # Configuration
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -254,14 +300,7 @@ class HartronHandler(SimpleHTTPRequestHandler):
             content_type = self.headers.get('Content-Type', '')
 
             if 'multipart/form-data' in content_type:
-                form = cgi.FieldStorage(
-                    fp=self.rfile,
-                    headers=self.headers,
-                    environ={
-                        'REQUEST_METHOD': 'POST',
-                        'CONTENT_TYPE': content_type
-                    }
-                )
+                form = parse_multipart(self.rfile, self.headers)
 
                 if 'file' not in form:
                     self.send_json_response({"error": "No file provided"}, 400)
