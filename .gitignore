@@ -75,3 +75,6 @@ sample_data/*Transaction*.csv
 
 # Generated payments log (contains real transaction data)
 Hartron payments.md
+
+# Local Claude Code settings and worktrees
+.claude/
