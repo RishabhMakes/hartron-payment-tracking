@@ -99,6 +99,7 @@
         .detail-card h2.received { background: #0055a5; }
         .detail-card h2.agroha   { background: #b83232; }
         .detail-card h2.bhattu   { background: #7b3fa0; }
+        .detail-card h3.sub-head { margin: 16px 0 6px; font-size: 0.95rem; color: #b83232; border-bottom: 1px solid #eee; padding-bottom: 4px; }
         .detail-meta { padding: 14px 20px; background: #f8f9fa; display: flex; gap: 20px; flex-wrap: wrap; font-size: 0.88rem; border-bottom: 1px solid #e5e5e5; }
         .detail-meta span { color: #666; }
         .detail-meta strong { color: #1a1a1a; }
@@ -179,6 +180,16 @@
             '09': 'September','10': 'October',  '11': 'November','12': 'December'
         };
 
+        // Every outgoing payee (all are subtracted from net income).
+        const OUTGOING_PAYEES = {
+            agroha: { label: 'Hartron Agroha',    empty: 'No payments to Hartron Agroha found yet.' },
+            bhattu: { label: 'Hartron Bhattu',    empty: 'No payments to Hartron Bhattu found yet.' },
+            bhawna: { label: 'Trainer (Bhawna)',  empty: '' }
+        };
+        // Payees shown inside another payee's tab instead of their own.
+        const TAB_SUBSECTIONS = { agroha: ['bhawna'] };
+        const OUTGOING_TABS   = ['agroha', 'bhattu'];
+
         let currentData = null;
         let activeTab = 'received';
 
@@ -210,10 +221,10 @@
             const allYears  = new Set();
 
             const incoming = data.months || {};
-            const agroha   = ((data.outgoing || {}).agroha || {}).months || {};
-            const bhattu   = ((data.outgoing || {}).bhattu || {}).months || {};
+            const outgoing = Object.keys(OUTGOING_PAYEES)
+                .map(p => ((data.outgoing || {})[p] || {}).months || {});
 
-            [incoming, agroha, bhattu].forEach(months => {
+            [incoming, ...outgoing].forEach(months => {
                 Object.keys(months).forEach(k => {
                     allMonths.add(k);
                     allYears.add(k.split('-')[1]);
@@ -253,7 +264,7 @@
             const yearFilter  = document.getElementById('yearSelect').value;
             const monthFilter = document.getElementById('monthSelect').value;
 
-            ['received', 'agroha', 'bhattu'].forEach(tab => {
+            ['received', ...OUTGOING_TABS].forEach(tab => {
                 const panel   = document.getElementById(`tab-${tab}`);
                 const tbody   = panel.querySelector('tbody');
                 const details = panel.querySelectorAll('.detail-card');
@@ -275,8 +286,8 @@
 
         // --- Top cards ---
         function renderTopCards(data) {
-            const outgoingTotal = (((data.outgoing || {}).agroha || {}).grand_total || 0)
-                                + (((data.outgoing || {}).bhattu || {}).grand_total || 0);
+            const outgoingTotal = Object.keys(OUTGOING_PAYEES)
+                .reduce((sum, p) => sum + ((((data.outgoing || {})[p]) || {}).grand_total || 0), 0);
             const netIncome = data.grand_total - outgoingTotal;
 
             document.getElementById('topCards').innerHTML = `
@@ -341,52 +352,76 @@
                 }).join('')}`;
         }
 
+        function paymentRows(payments) {
+            return payments.map(p => `<tr><td>${p.date}</td><td class="amount-out">${formatAmount(p.amount)}</td><td class="ref-cell" title="${p.desc}">${p.desc}</td></tr>`).join('');
+        }
+
+        // Renders a payee tab. Payees listed in TAB_SUBSECTIONS[payee] are shown
+        // as sub-sections inside it (e.g. the Agroha trainer under Agroha).
         function renderOutgoing(payee, data) {
-            const section = ((data.outgoing || {})[payee]) || { months: {}, grand_total: 0 };
-            const months  = section.months || {};
-            const keys    = sortedKeys(months);
-            const panel   = document.getElementById(`tab-${payee}`);
-            const label   = payee === 'agroha' ? 'Agroha' : 'Bhattu';
+            const outgoing = data.outgoing || {};
+            const subs     = TAB_SUBSECTIONS[payee] || [];
+            const mainMo   = (outgoing[payee] || {}).months || {};
+            const subMo    = subs.map(s => (outgoing[s] || {}).months || {});
+            const keys     = sortedKeys(Object.assign({}, mainMo, ...subMo));
+            const panel    = document.getElementById(`tab-${payee}`);
+            const empty    = { total: 0, count: 0, payments: [] };
 
             if (keys.length === 0) {
-                panel.innerHTML = `<div class="no-data">No payments to Hartron ${label} found yet.</div>`;
+                panel.innerHTML = `<div class="no-data">${OUTGOING_PAYEES[payee].empty}</div>`;
                 return;
             }
+
+            const subHeads = subs.map(s => `<th style="text-align:right">${OUTGOING_PAYEES[s].label} (Rs.)</th>`).join('');
+            const totalHead = subs.length ? '<th style="text-align:right">Total (Rs.)</th>' : '';
 
             panel.innerHTML = `
                 <div class="summary-table">
                     <h2 class="${payee}">Monthly Summary</h2>
                     <table>
-                        <thead><tr><th>Month</th><th>Year</th><th style="text-align:right">Amount (Rs.)</th><th style="text-align:center">Transactions</th></tr></thead>
+                        <thead><tr><th>Month</th><th>Year</th><th style="text-align:right">${OUTGOING_PAYEES[payee].label} (Rs.)</th>${subHeads}${totalHead}<th style="text-align:center">Transactions</th></tr></thead>
                         <tbody>
                             ${keys.map(k => {
                                 const [m, y] = k.split('-');
-                                const mo = months[k];
+                                const main = mainMo[k] || empty;
+                                const parts = subMo.map(sm => sm[k] || empty);
+                                const total = main.total + parts.reduce((a, x) => a + x.total, 0);
+                                const count = main.count + parts.reduce((a, x) => a + x.count, 0);
                                 return `<tr data-month="${k}" data-year="${y}">
                                     <td>${MONTH_NAMES[m]}</td><td>${y}</td>
-                                    <td class="amount-out">${formatAmount(mo.total)}</td>
-                                    <td class="count">${mo.count}</td></tr>`;
+                                    <td class="amount-out">${formatAmount(main.total)}</td>
+                                    ${parts.map(x => `<td class="amount-out">${formatAmount(x.total)}</td>`).join('')}
+                                    ${subs.length ? `<td class="amount-out"><strong>${formatAmount(total)}</strong></td>` : ''}
+                                    <td class="count">${count}</td></tr>`;
                             }).join('')}
                         </tbody>
                     </table>
                 </div>
                 ${keys.map(k => {
                     const [m, y] = k.split('-');
-                    const mo = months[k];
+                    const main  = mainMo[k] || empty;
+                    const meta  = mainMo[k] || subMo.map(sm => sm[k]).find(Boolean);
+                    const parts = subMo.map(sm => sm[k] || empty);
+                    const total = main.total + parts.reduce((a, x) => a + x.total, 0);
                     return `<div class="detail-card" data-month="${k}" data-year="${y}">
                         <h2 class="${payee}">${MONTH_NAMES[m]} ${y}</h2>
                         <div class="detail-meta">
-                            <div><span>Source: </span><strong>${mo.source_file}</strong></div>
-                            <div><span>Period: </span><strong>${mo.period}</strong></div>
-                            <div><span>Processed: </span><strong>${mo.processed_at}</strong></div>
+                            <div><span>Source: </span><strong>${meta.source_file}</strong></div>
+                            <div><span>Period: </span><strong>${meta.period}</strong></div>
+                            <div><span>Processed: </span><strong>${meta.processed_at}</strong></div>
                         </div>
+                        ${subs.length ? `<h3 class="sub-head">${OUTGOING_PAYEES[payee].label}</h3>` : ''}
                         <table>
                             <thead><tr><th>Date</th><th style="text-align:right">Amount (Rs.)</th><th>Reference</th></tr></thead>
-                            <tbody>
-                                ${mo.payments.map(p => `<tr><td>${p.date}</td><td class="amount-out">${formatAmount(p.amount)}</td><td class="ref-cell" title="${p.desc}">${p.desc}</td></tr>`).join('')}
-                            </tbody>
+                            <tbody>${main.payments.length ? paymentRows(main.payments) : '<tr><td colspan="3" class="count">No payments this month</td></tr>'}</tbody>
                         </table>
-                        <div class="month-total out"><span>Month Total: </span><strong class="out">Rs. ${formatAmount(mo.total)}</strong></div>
+                        ${subs.map((s, i) => `
+                            <h3 class="sub-head">${OUTGOING_PAYEES[s].label}</h3>
+                            <table>
+                                <thead><tr><th>Date</th><th style="text-align:right">Amount (Rs.)</th><th>Reference</th></tr></thead>
+                                <tbody>${parts[i].payments.length ? paymentRows(parts[i].payments) : '<tr><td colspan="3" class="count">No payments this month</td></tr>'}</tbody>
+                            </table>`).join('')}
+                        <div class="month-total out"><span>Month Total: </span><strong class="out">Rs. ${formatAmount(total)}</strong></div>
                     </div>`;
                 }).join('')}`;
         }
@@ -444,8 +479,7 @@
             renderTopCards(data);
             buildFilters(data);
             renderIncoming(data);
-            renderOutgoing('agroha', data);
-            renderOutgoing('bhattu', data);
+            OUTGOING_TABS.forEach(p => renderOutgoing(p, data));
             document.getElementById('yearSelect').addEventListener('change', applyFilters);
             document.getElementById('monthSelect').addEventListener('change', applyFilters);
             applyFilters();

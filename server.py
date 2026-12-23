@@ -76,6 +76,15 @@ MARKDOWN_FILE = os.path.join(SCRIPT_DIR, "Hartron payments.md")
 # Ensure directories exist
 os.makedirs(RAW_STATEMENTS_DIR, exist_ok=True)
 
+# Outgoing payees: key -> description substrings (upper case) that identify them.
+# Checked in order; the first payee with a matching substring wins.
+OUTGOING_PAYEES = {
+    "agroha": ["HARTRON AGR"],
+    "bhattu": ["HARTRON BHA"],
+    # Agroha trainer, Rs. 20,000/month. The bank sometimes labels it "HARTON Agroha Tra".
+    "bhawna": ["BHAWNA", "AGROHA TRA"],
+}
+
 # Month names for display
 MONTH_NAMES = {
     1: "January", 2: "February", 3: "March", 4: "April",
@@ -92,21 +101,19 @@ def load_data():
                 data = json.load(f)
             if "transaction_hashes" not in data:
                 data["transaction_hashes"] = {}
-            if "outgoing" not in data:
-                data["outgoing"] = {
-                    "agroha": {"months": {}, "grand_total": 0.0, "transaction_hashes": {}},
-                    "bhattu": {"months": {}, "grand_total": 0.0, "transaction_hashes": {}}
-                }
+            ensure_outgoing(data)
             return data
         except:
             pass
-    return {
-        "months": {}, "transaction_hashes": {}, "grand_total": 0.0,
-        "outgoing": {
-            "agroha": {"months": {}, "grand_total": 0.0, "transaction_hashes": {}},
-            "bhattu": {"months": {}, "grand_total": 0.0, "transaction_hashes": {}}
-        }
-    }
+    return ensure_outgoing({"months": {}, "transaction_hashes": {}, "grand_total": 0.0})
+
+
+def ensure_outgoing(data):
+    """Make sure every outgoing payee has a section in the data."""
+    outgoing = data.setdefault("outgoing", {})
+    for payee in OUTGOING_PAYEES:
+        outgoing.setdefault(payee, {"months": {}, "grand_total": 0.0, "transaction_hashes": {}})
+    return data
 
 
 def save_data(data):
@@ -127,8 +134,17 @@ def parse_amount(amount_str):
 
 
 def extract_transaction_id(description):
-    """Extract unique transaction ID from description."""
-    match = re.search(r'NEFT_(?:IN|OUT):([A-Z0-9]+)', description)
+    """Extract unique transaction ID from description.
+
+    Outgoing NEFT refs differ between PNB export formats for the same transfer
+    (e.g. PUNBN62026010652279989 vs 2026010652279989), so they are keyed on
+    their last 10 digits.
+    """
+    match = re.search(r'NEFT_OUT:([A-Z0-9]+)', description)
+    if match:
+        digits = re.sub(r'\D', '', match.group(1))
+        return digits[-10:] if len(digits) >= 10 else match.group(1)
+    match = re.search(r'NEFT_IN:([A-Z0-9]+)', description)
     if match:
         return match.group(1)
     return description[:50].strip()
@@ -242,7 +258,7 @@ def extract_hartron_payments(csv_path):
 
 
 def extract_outgoing_payments(csv_path):
-    """Extract outgoing payments to Hartron Agroha and Bhattu from CSV."""
+    """Extract outgoing payments (see OUTGOING_PAYEES) from CSV."""
     payments = []
     try:
         with open(csv_path, 'r', encoding='utf-8', errors='ignore') as f:
@@ -269,11 +285,9 @@ def extract_outgoing_payments(csv_path):
             description = str(row[desc_col]) if len(row) > desc_col else ''
             desc_upper = description.upper()
 
-            if 'HARTRON AGR' in desc_upper:
-                payee = 'agroha'
-            elif 'HARTRON BHA' in desc_upper:
-                payee = 'bhattu'
-            else:
+            payee = next((key for key, needles in OUTGOING_PAYEES.items()
+                          if any(n in desc_upper for n in needles)), None)
+            if payee is None:
                 continue
 
             txn_date = str(row[date_col]) if len(row) > date_col else ''
@@ -441,7 +455,7 @@ class HartronHandler(SimpleHTTPRequestHandler):
 
         data["grand_total"] = sum(m["total"] for m in data["months"].values())
 
-        # --- Process outgoing (Agroha + Bhattu) ---
+        # --- Process outgoing (see OUTGOING_PAYEES) ---
         for payment in outgoing:
             if payment['month'] is None or not payment['hash']:
                 continue
@@ -465,7 +479,7 @@ class HartronHandler(SimpleHTTPRequestHandler):
             data["outgoing"][payee]["months"][month_key]["count"] += 1
             data["outgoing"][payee]["transaction_hashes"][payment['hash']] = True
 
-        for payee in ("agroha", "bhattu"):
+        for payee in OUTGOING_PAYEES:
             data["outgoing"][payee]["grand_total"] = sum(
                 m["total"] for m in data["outgoing"][payee]["months"].values()
             )
