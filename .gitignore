@@ -72,3 +72,6 @@ sample_data/*.pdf
 sample_data/*.xls
 sample_data/*.xlsx
 sample_data/*Transaction*.csv
+
+# Generated payments log (contains real transaction data)
+Hartron payments.md
